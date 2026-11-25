@@ -1,0 +1,8 @@
+.env
+/bin/
+web/dist/
+web/node_modules/
+coverage.out
+*.log
+.idea/
+.vscode/
