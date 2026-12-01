@@ -1,8 +1,25 @@
+# Секреты и локальные настройки
 .env
+.env.local
+
+# Артефакты сборки
 /bin/
-web/dist/
-web/node_modules/
+/web/dist/
+/web/node_modules/
 coverage.out
 *.log
+
+# Кэши Go (если GOPATH/GOCACHE перенесены в проект)
+/.gopath/
+/.gocache/
+
+# Файлы проверки API
+cookies.txt
+body.json
+resp.json
+
+# Редакторы и IDE
 .idea/
 .vscode/
+*.swp
+.DS_Store

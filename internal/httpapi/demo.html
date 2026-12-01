@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyAI — демонстрационная страница</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --border: #dfe3ec;
+    --text: #1f2430;
+    --muted: #667085;
+    --primary: #3b5bdb;
+    --primary-dark: #2f49b0;
+    --success: #2f9e44;
+    --danger: #d6336c;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header .badge {
+    font-size: 12px; color: var(--muted);
+    border: 1px dashed var(--border); border-radius: 999px; padding: 2px 10px;
+  }
+  header .spacer { flex: 1; }
+  main { max-width: 960px; margin: 24px auto 64px; padding: 0 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 4px; font-size: 17px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; padding: 9px 11px; font: inherit; color: inherit;
+    border: 1px solid var(--border); border-radius: 8px; background: #fff;
+  }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #c7d2fe; border-color: var(--primary); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .row > * { flex: 1 1 180px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid transparent;
+    padding: 9px 16px; background: var(--primary); color: #fff; font-weight: 600;
+  }
+  button:hover { background: var(--primary-dark); }
+  button.secondary { background: #fff; color: var(--text); border-color: var(--border); }
+  button.secondary:hover { background: #f0f2f7; }
+  button.danger { background: var(--danger); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs button { background: #fff; color: var(--muted); border-color: var(--border); }
+  .tabs button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .alert { border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; font-size: 14px; display: none; }
+  .alert.error { display: block; background: #fff0f6; border: 1px solid #f3c2d6; color: #a61e4d; }
+  .alert.info { display: block; background: #eef2ff; border: 1px solid #c7d2fe; color: #2f49b0; }
+  .alert.success { display: block; background: #ebfbee; border: 1px solid #b2f2bb; color: #2b8a3e; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  .material-item {
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px;
+    margin-bottom: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    cursor: pointer; background: #fff;
+  }
+  .material-item:hover { border-color: var(--primary); }
+  .material-item .topic { font-weight: 600; flex: 1 1 260px; }
+  .tag { font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+  .section { border-left: 3px solid #c7d2fe; padding: 4px 0 4px 14px; margin: 14px 0; }
+  .section h4 { margin: 0 0 6px; font-size: 15px; }
+  .question { margin: 16px 0; }
+  .question p { margin: 0 0 8px; font-weight: 600; }
+  .option {
+    display: block; width: 100%; text-align: left; margin-bottom: 6px;
+    background: #fff; color: var(--text); border: 1px solid var(--border); font-weight: 400;
+  }
+  .option:hover { background: #f0f2f7; }
+  .option.correct { border-color: var(--success); background: #ebfbee; }
+  .option.wrong { border-color: var(--danger); background: #fff0f6; }
+  .empty { color: var(--muted); font-size: 14px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>StudyAI</h1>
+  <span class="badge">демонстрационная страница</span>
+  <span class="spacer"></span>
+  <span id="session" class="muted"></span>
+  <button id="logout" class="secondary hidden">Выйти</button>
+</header>
+
+<main>
+  <div id="alert" class="alert"></div>
+
+  <!-- Экран S1: вход и регистрация -->
+  <section id="authScreen" class="card hidden">
+    <h2>Вход и регистрация</h2>
+    <p class="hint">Экран S1. Демонстрационные пользователи: teacher@example.com или student@example.com, пароль password123.</p>
+    <div class="tabs">
+      <button id="tabLogin" class="active" type="button">Вход</button>
+      <button id="tabRegister" type="button">Регистрация</button>
+    </div>
+    <form id="authForm">
+      <div class="row">
+        <div>
+          <label for="email">Адрес электронной почты</label>
+          <input id="email" type="email" autocomplete="username" required placeholder="teacher@example.com">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="password">Пароль</label>
+          <input id="password" type="password" autocomplete="current-password" required minlength="8" placeholder="password123">
+        </div>
+      </div>
+      <button id="authSubmit" type="submit">Войти</button>
+    </form>
+  </section>
+
+  <!-- Экран S2: генерация материала -->
+  <section id="appScreen" class="hidden">
+    <div class="card">
+      <h2>Генерация материала</h2>
+      <p class="hint">Экран S2. Укажите тему, уровень и тип — модель вернёт конспект или тест.</p>
+      <form id="generateForm">
+        <div class="row">
+          <div style="flex: 2 1 320px">
+            <label for="topic">Тема (1–200 символов)</label>
+            <input id="topic" maxlength="200" required placeholder="Индексы в PostgreSQL">
+          </div>
+          <div>
+            <label for="level">Уровень</label>
+            <select id="level">
+              <option value="basic">базовый</option>
+              <option value="intermediate" selected>средний</option>
+              <option value="advanced">продвинутый</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="type">Тип материала</label>
+            <select id="type">
+              <option value="test" selected>тест</option>
+              <option value="notes">конспект</option>
+            </select>
+          </div>
+          <div>
+            <label for="count">Число вопросов (5–20, только для теста)</label>
+            <input id="count" type="number" min="5" max="20" value="5">
+          </div>
+        </div>
+        <div class="row">
+          <div><button id="generateButton" type="submit">Сгенерировать</button></div>
+          <div><button id="saveButton" class="secondary hidden" type="button">Сохранить материал</button></div>
+        </div>
+        <p id="remaining" class="muted"></p>
+      </form>
+    </div>
+
+    <div id="resultCard" class="card hidden">
+      <h2 id="resultTitle">Результат</h2>
+      <p id="resultMeta" class="hint"></p>
+      <div id="resultBody"></div>
+    </div>
+
+    <!-- Экран S3: мои материалы -->
+    <div class="card">
+      <h2>Мои материалы</h2>
+      <p class="hint">Экран S3. Поиск по теме и фильтры типа и уровня.</p>
+      <div class="row">
+        <div style="flex: 2 1 260px">
+          <label for="search">Поиск по теме</label>
+          <input id="search" placeholder="например, индексы">
+        </div>
+        <div>
+          <label for="filterType">Тип</label>
+          <select id="filterType">
+            <option value="">все</option>
+            <option value="notes">конспект</option>
+            <option value="test">тест</option>
+          </select>
+        </div>
+        <div>
+          <label for="filterLevel">Уровень</label>
+          <select id="filterLevel">
+            <option value="">все</option>
+            <option value="basic">базовый</option>
+            <option value="intermediate">средний</option>
+            <option value="advanced">продвинутый</option>
+          </select>
+        </div>
+      </div>
+      <div id="materialsList"><p class="empty">Пока нет сохранённых материалов.</p></div>
+    </div>
+
+    <!-- Экран S4: просмотр материала -->
+    <div id="detailCard" class="card hidden">
+      <h2 id="detailTitle">Материал</h2>
+      <p id="detailMeta" class="hint"></p>
+      <div id="detailBody"></div>
+      <div class="row" style="margin-top:16px">
+        <div><button id="deleteButton" class="danger" type="button">Удалить материал</button></div>
+        <div><button id="closeDetail" class="secondary" type="button">Закрыть</button></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Демонстрационная страница серверной части StudyAI. Полноценный интерфейс на React — в следующей работе.
+  </footer>
+</main>
+
+<script>
+'use strict';
+
+// Состояние страницы: экран, текущий пользователь, последний сгенерированный
+// материал и открытый материал из списка.
+const state = {
+  user: null,
+  mode: 'login',
+  lastGenerated: null,
+  openMaterialID: null,
+};
+
+const el = {
+  alert: document.getElementById('alert'),
+  session: document.getElementById('session'),
+  logout: document.getElementById('logout'),
+  authScreen: document.getElementById('authScreen'),
+  appScreen: document.getElementById('appScreen'),
+  authForm: document.getElementById('authForm'),
+  authSubmit: document.getElementById('authSubmit'),
+  tabLogin: document.getElementById('tabLogin'),
+  tabRegister: document.getElementById('tabRegister'),
+  email: document.getElementById('email'),
+  password: document.getElementById('password'),
+  generateForm: document.getElementById('generateForm'),
+  generateButton: document.getElementById('generateButton'),
+  saveButton: document.getElementById('saveButton'),
+  topic: document.getElementById('topic'),
+  level: document.getElementById('level'),
+  type: document.getElementById('type'),
+  count: document.getElementById('count'),
+  remaining: document.getElementById('remaining'),
+  resultCard: document.getElementById('resultCard'),
+  resultTitle: document.getElementById('resultTitle'),
+  resultMeta: document.getElementById('resultMeta'),
+  resultBody: document.getElementById('resultBody'),
+  search: document.getElementById('search'),
+  filterType: document.getElementById('filterType'),
+  filterLevel: document.getElementById('filterLevel'),
+  materialsList: document.getElementById('materialsList'),
+  detailCard: document.getElementById('detailCard'),
+  detailTitle: document.getElementById('detailTitle'),
+  detailMeta: document.getElementById('detailMeta'),
+  detailBody: document.getElementById('detailBody'),
+  deleteButton: document.getElementById('deleteButton'),
+  closeDetail: document.getElementById('closeDetail'),
+};
+
+// showAlert выводит сообщение над содержимым страницы.
+function showAlert(message, kind) {
+  el.alert.textContent = message;
+  el.alert.className = 'alert ' + (kind || 'error');
+  if (!message) {
+    el.alert.className = 'alert';
+  }
+}
+
+// api выполняет запрос к серверу и преобразует ошибку в исключение с текстом
+// из поля message. Cookie с токеном передаётся автоматически (same-origin).
+async function api(path, options) {
+  const response = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {}));
+  if (response.status === 204) {
+    return null;
+  }
+  const text = await response.text();
+  let body = null;
+  if (text) {
+    try { body = JSON.parse(text); } catch (e) { body = null; }
+  }
+  if (!response.ok) {
+    const message = (body && body.message) || ('Ошибка ' + response.status);
+    const error = new Error(message);
+    error.status = response.status;
+    error.code = body && body.error;
+    throw error;
+  }
+  return body;
+}
+
+// el создаёт DOM-узел: текст выводится через textContent, поэтому разметка из
+// ответа модели не может исполниться как HTML.
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined && text !== null) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+const LEVEL_TITLES = { basic: 'базовый', intermediate: 'средний', advanced: 'продвинутый' };
+const TYPE_TITLES = { notes: 'конспект', test: 'тест' };
+
+// renderNotes выводит конспект: заголовок и разделы.
+function renderNotes(container, content) {
+  container.innerHTML = '';
+  container.appendChild(node('h3', content.title || 'Конспект'));
+  (content.sections || []).forEach(function (section) {
+    const block = node('div', null, 'section');
+    block.appendChild(node('h4', section.heading));
+    block.appendChild(node('p', section.text));
+    container.appendChild(block);
+  });
+}
+
+// renderTest выводит тест. Показ верных ответов хранится в локальном
+// состоянии и не требует обращения к серверу (FR-16).
+function renderTest(container, content, interactive) {
+  container.innerHTML = '';
+  container.appendChild(node('h3', content.title || 'Тест'));
+  const questions = content.questions || [];
+
+  questions.forEach(function (question, index) {
+    const block = node('div', null, 'question');
+    block.appendChild(node('p', (index + 1) + '. ' + question.text));
+    const buttons = [];
+
+    (question.options || []).forEach(function (option, optionIndex) {
+      const button = node('button', String.fromCharCode(1040 + optionIndex) + ') ' + option, 'option');
+      button.type = 'button';
+      button.addEventListener('click', function () {
+        buttons.forEach(function (other, otherIndex) {
+          other.classList.remove('correct', 'wrong');
+          if (otherIndex === question.correct) other.classList.add('correct');
+        });
+        if (optionIndex !== question.correct) button.classList.add('wrong');
+      });
+      buttons.push(button);
+      block.appendChild(button);
+    });
+
+    if (!interactive) {
+      buttons.forEach(function (button, optionIndex) {
+        if (optionIndex === question.correct) button.classList.add('correct');
+      });
+    }
+    container.appendChild(block);
+  });
+}
+
+// switchScreen показывает либо экран входа, либо рабочую область.
+function switchScreen() {
+  const authenticated = Boolean(state.user);
+  el.authScreen.classList.toggle('hidden', authenticated);
+  el.appScreen.classList.toggle('hidden', !authenticated);
+  el.logout.classList.toggle('hidden', !authenticated);
+  el.session.textContent = authenticated ? state.user.email : '';
+}
+
+// loadSession проверяет cookie с токеном через GET /api/auth/me.
+async function loadSession() {
+  try {
+    const body = await api('/api/auth/me');
+    state.user = body.user;
+  } catch (error) {
+    state.user = null;
+  }
+  switchScreen();
+  if (state.user) {
+    await loadMaterials();
+  }
+}
+
+// Ручная проверка входа и регистрации (S1).
+el.authForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  showAlert('');
+  el.authSubmit.disabled = true;
+  try {
+    const path = state.mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const body = await api(path, {
+      method: 'POST',
+      body: JSON.stringify({ email: el.email.value.trim(), password: el.password.value }),
+    });
+    state.user = body.user;
+    el.password.value = '';
+    showAlert(state.mode === 'register' ? 'Учётная запись создана.' : 'Вы вошли в систему.', 'success');
+    switchScreen();
+    await loadMaterials();
+  } catch (error) {
+    showAlert(error.message);
+  } finally {
+    el.authSubmit.disabled = false;
+  }
+});
+
+el.tabLogin.addEventListener('click', function () {
+  state.mode = 'login';
+  el.tabLogin.classList.add('active');
+  el.tabRegister.classList.remove('active');
+  el.authSubmit.textContent = 'Войти';
+});
+
+el.tabRegister.addEventListener('click', function () {
+  state.mode = 'register';
+  el.tabRegister.classList.add('active');
+  el.tabLogin.classList.remove('active');
+  el.authSubmit.textContent = 'Зарегистрироваться';
+});
+
+el.logout.addEventListener('click', async function () {
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch (error) { /* cookie уже удалена */ }
+  state.user = null;
+  state.lastGenerated = null;
+  el.resultCard.classList.add('hidden');
+  el.detailCard.classList.add('hidden');
+  el.materialsList.innerHTML = '';
+  showAlert('');
+  switchScreen();
+});
+
+// Генерация материала (S2).
+el.generateForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  showAlert('');
+  el.generateButton.disabled = true;
+  el.generateButton.textContent = 'Генерируем…';
+  try {
+    const type = el.type.value;
+    const payload = {
+      topic: el.topic.value.trim(),
+      level: el.level.value,
+      type: type,
+      question_count: type === 'test' ? Number(el.count.value) : 0,
+    };
+    const body = await api('/api/generate', { method: 'POST', body: JSON.stringify(payload) });
+    state.lastGenerated = body;
+    renderResult(body);
+    el.remaining.textContent = 'Осталось генераций в этом часе: ' + body.remaining + '.';
+    showAlert('Материал готов. Можно сохранить его в «Мои материалы».', 'success');
+  } catch (error) {
+    showAlert(error.message);
+  } finally {
+    el.generateButton.disabled = false;
+    el.generateButton.textContent = 'Сгенерировать';
+  }
+});
+
+// renderResult показывает сгенерированный материал и включает кнопку сохранения.
+function renderResult(body) {
+  el.resultCard.classList.remove('hidden');
+  el.resultTitle.textContent = body.type === 'test' ? 'Сгенерированный тест' : 'Сгенерированный конспект';
+  el.resultMeta.textContent = 'Тема: ' + body.topic + ' · уровень: ' + (LEVEL_TITLES[body.level] || body.level) +
+    ' · попыток: ' + body.attempts;
+  el.resultBody.innerHTML = '';
+  if (body.type === 'test') {
+    renderTest(el.resultBody, body.content, true);
+  } else {
+    renderNotes(el.resultBody, body.content);
+  }
+  el.saveButton.classList.remove('hidden');
+}
+
+el.saveButton.addEventListener('click', async function () {
+  if (!state.lastGenerated) return;
+  showAlert('');
+  el.saveButton.disabled = true;
+  try {
+    const generated = state.lastGenerated;
+    const saved = await api('/api/materials', {
+      method: 'POST',
+      body: JSON.stringify({
+        topic: generated.topic,
+        level: generated.level,
+        type: generated.type,
+        content: generated.content,
+      }),
+    });
+    showAlert('Материал сохранён: «' + saved.topic + '».', 'success');
+    el.saveButton.classList.add('hidden');
+    await loadMaterials();
+  } catch (error) {
+    if (error.status === 409) {
+      showAlert('Этот материал уже сохранён — повтор не создал дубль.', 'info');
+      el.saveButton.classList.add('hidden');
+    } else {
+      showAlert(error.message);
+    }
+  } finally {
+    el.saveButton.disabled = false;
+  }
+});
+
+// Список материалов (S3): поиск и фильтры выполняются одним запросом.
+async function loadMaterials() {
+  const params = new URLSearchParams();
+  if (el.search.value.trim()) params.set('q', el.search.value.trim());
+  if (el.filterType.value) params.set('type', el.filterType.value);
+  if (el.filterLevel.value) params.set('level', el.filterLevel.value);
+
+  try {
+    const body = await api('/api/materials' + (params.toString() ? '?' + params.toString() : ''));
+    renderMaterials(body.items || []);
+  } catch (error) {
+    showAlert(error.message);
+  }
+}
+
+function renderMaterials(items) {
+  el.materialsList.innerHTML = '';
+  if (items.length === 0) {
+    el.materialsList.appendChild(node('p', 'Материалов не найдено.', 'empty'));
+    return;
+  }
+  items.forEach(function (item) {
+    const row = node('div', null, 'material-item');
+    row.appendChild(node('span', item.topic, 'topic'));
+    row.appendChild(node('span', TYPE_TITLES[item.type] || item.type, 'tag'));
+    row.appendChild(node('span', LEVEL_TITLES[item.level] || item.level, 'tag'));
+    row.appendChild(node('span', new Date(item.created_at).toLocaleString('ru-RU'), 'tag'));
+    row.addEventListener('click', function () { openMaterial(item.id); });
+    el.materialsList.appendChild(row);
+  });
+}
+
+el.search.addEventListener('input', debounce(loadMaterials, 300));
+el.filterType.addEventListener('change', loadMaterials);
+el.filterLevel.addEventListener('change', loadMaterials);
+
+// debounce ограничивает частоту поисковых запросов при наборе текста.
+function debounce(fn, delay) {
+  let timer = null;
+  return function () {
+    clearTimeout(timer);
+    timer = setTimeout(fn, delay);
+  };
+}
+
+// Просмотр материала (S4).
+async function openMaterial(id) {
+  showAlert('');
+  try {
+    const material = await api('/api/materials/' + id);
+    state.openMaterialID = material.id;
+    el.detailCard.classList.remove('hidden');
+    el.detailTitle.textContent = material.topic;
+    el.detailMeta.textContent = 'Тип: ' + (TYPE_TITLES[material.type] || material.type) +
+      ' · уровень: ' + (LEVEL_TITLES[material.level] || material.level) +
+      ' · сохранён: ' + new Date(material.created_at).toLocaleString('ru-RU');
+    el.detailBody.innerHTML = '';
+    if (material.type === 'test') {
+      renderTest(el.detailBody, material.content, true);
+    } else {
+      renderNotes(el.detailBody, material.content);
+    }
+    el.detailCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    showAlert(error.message);
+  }
+}
+
+// Удаление материала (D1 в полном интерфейсе; здесь — подтверждение браузера).
+el.deleteButton.addEventListener('click', async function () {
+  if (!state.openMaterialID) return;
+  if (!window.confirm('Удалить материал? Действие нельзя отменить.')) return;
+  try {
+    await api('/api/materials/' + state.openMaterialID, { method: 'DELETE' });
+    el.detailCard.classList.add('hidden');
+    state.openMaterialID = null;
+    showAlert('Материал удалён.', 'success');
+    await loadMaterials();
+  } catch (error) {
+    showAlert(error.message);
+  }
+});
+
+el.closeDetail.addEventListener('click', function () {
+  el.detailCard.classList.add('hidden');
+  state.openMaterialID = null;
+});
+
+// Запуск: проверяем сеанс при загрузке страницы.
+loadSession();
+</script>
+</body>
+</html>
