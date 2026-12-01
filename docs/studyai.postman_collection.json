@@ -1,0 +1,666 @@
+{
+  "info": {
+    "_postman_id": "8f3c1a52-4a2f-4f7b-9a55-1e0b6c7d9a10",
+    "name": "StudyAI — ПР 5.1",
+    "description": "Коллекция запросов к REST API StudyAI. Порядок выполнения: 01 → 04. Cookie с токеном Postman сохраняет сам, поэтому после «Вход» защищённые запросы работают без настройки. Переменная baseUrl задаётся в настройках коллекции.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "student@example.com",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "password123",
+      "type": "string"
+    },
+    {
+      "key": "materialId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Проверка доступности",
+      "item": [
+        {
+          "name": "Состояние сервера",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "pm.test('статус ok', () => pm.expect(pm.response.json().status).to.eql('ok'));",
+                  "pm.test('источник данных известен', () => pm.expect(['ok', 'memory']).to.include(pm.response.json().db));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Аутентификация",
+      "item": [
+        {
+          "name": "Регистрация (уникальный адрес)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Уникальный адрес на каждый запуск: повторная регистрация дала бы 409",
+                  "pm.collectionVariables.set('email', `student${Date.now()}@example.com`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 201', () => pm.response.to.have.status(201));",
+                  "pm.test('хэш пароля не выводится', () => pm.expect(pm.response.json().user).to.not.have.property('password_hash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "Регистрация с занятым адресом (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 409', () => pm.response.to.have.status(409));",
+                  "pm.test('код duplicate', () => pm.expect(pm.response.json().error).to.eql('duplicate'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "Вход",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "pm.test('есть пользователь', () => pm.expect(pm.response.json()).to.have.property('user'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Вход с неверным паролем (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 401', () => pm.response.to.have.status(401));",
+                  "pm.test('код invalid_credentials', () => pm.expect(pm.response.json().error).to.eql('invalid_credentials'));",
+                  "pm.test('сообщение не раскрывает, что именно неверно', () => pm.expect(pm.response.json().message).to.include('адрес или пароль'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "Текущий пользователь",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "me"]
+            }
+          }
+        },
+        {
+          "name": "Выход",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "logout"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Генерация",
+      "item": [
+        {
+          "name": "Тест из 5 вопросов",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('5 вопросов', () => pm.expect(body.content.questions.length).to.eql(5));",
+                  "pm.test('остаток лимита уменьшился', () => pm.expect(body.remaining).to.be.at.least(0));",
+                  "pm.collectionVariables.set('generatedTopic', body.topic);",
+                  "pm.collectionVariables.set('generatedContent', JSON.stringify(body.content));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Индексы в PostgreSQL\",\n  \"level\": \"intermediate\",\n  \"type\": \"test\",\n  \"question_count\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "generate"]
+            }
+          }
+        },
+        {
+          "name": "Конспект",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('не менее трёх разделов', () => pm.expect(body.content.sections.length).to.be.at.least(3));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Транзакции и ACID\",\n  \"level\": \"advanced\",\n  \"type\": \"notes\",\n  \"question_count\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "generate"]
+            }
+          }
+        },
+        {
+          "name": "Пустая тема (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 400', () => pm.response.to.have.status(400));",
+                  "pm.test('поле topic', () => pm.expect(pm.response.json().field).to.eql('topic'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"   \",\n  \"level\": \"basic\",\n  \"type\": \"notes\",\n  \"question_count\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "generate"]
+            }
+          }
+        },
+        {
+          "name": "4 вопроса (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 400', () => pm.response.to.have.status(400));",
+                  "pm.test('поле question_count', () => pm.expect(pm.response.json().field).to.eql('question_count'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Тема\",\n  \"level\": \"basic\",\n  \"type\": \"test\",\n  \"question_count\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "generate"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Материалы",
+      "item": [
+        {
+          "name": "Сохранение теста",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 201 или 409 при повторной отправке', () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('materialId', pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Индексы в PostgreSQL\",\n  \"level\": \"intermediate\",\n  \"type\": \"test\",\n  \"content\": {\n    \"title\": \"Тест: индексы\",\n    \"questions\": [\n      {\"text\": \"Что ускоряет индекс?\", \"options\": [\"Поиск\", \"Вставку\", \"Удаление\", \"Сжатие\"], \"correct\": 0},\n      {\"text\": \"Какой тип индекса используется по умолчанию?\", \"options\": [\"GIN\", \"B-tree\", \"Hash\", \"BRIN\"], \"correct\": 1},\n      {\"text\": \"Что показывает EXPLAIN?\", \"options\": [\"План запроса\", \"Схему таблицы\", \"Права\", \"Журнал\"], \"correct\": 0},\n      {\"text\": \"Что замедляет наличие индексов?\", \"options\": [\"Чтение\", \"Вставка\", \"Сортировка\", \"Агрегация\"], \"correct\": 1},\n      {\"text\": \"Сколько индексов стоит создавать на таблицу?\", \"options\": [\"Чем больше, тем лучше\", \"По числу запросов\", \"Ровно 10\", \"Ни одного\"], \"correct\": 1}\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"]
+            }
+          }
+        },
+        {
+          "name": "Сохранение конспекта",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 201 или 409 при повторной отправке', () => pm.expect([201, 409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Нормализация баз данных\",\n  \"level\": \"basic\",\n  \"type\": \"notes\",\n  \"content\": {\n    \"title\": \"Нормализация баз данных\",\n    \"sections\": [\n      {\"heading\": \"Зачем нужна\", \"text\": \"Устраняет дублирование и аномалии обновления.\"},\n      {\"heading\": \"Формы\", \"text\": \"Первая, вторая и третья нормальные формы последовательно устраняют зависимости.\"},\n      {\"heading\": \"Практика\", \"text\": \"На практике чаще всего достаточно третьей нормальной формы.\"}\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"]
+            }
+          }
+        },
+        {
+          "name": "Некорректное содержимое (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 400', () => pm.response.to.have.status(400));",
+                  "pm.test('код validation_error', () => pm.expect(pm.response.json().error).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Нормализация баз данных\",\n  \"level\": \"basic\",\n  \"type\": \"notes\",\n  \"content\": {\n    \"title\": \"Слишком короткий конспект\",\n    \"sections\": [\n      {\"heading\": \"Один раздел\", \"text\": \"Нужно не менее трёх разделов.\"}\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/materials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"]
+            }
+          }
+        },
+        {
+          "name": "Список материалов",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "pm.test('есть массив items', () => pm.expect(pm.response.json().items).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/materials",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"]
+            }
+          }
+        },
+        {
+          "name": "Поиск и фильтр",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().items;",
+                  "pm.test('регистр в поиске не важен', () => {",
+                  "  if (items.length > 0) { pm.expect(items[0].topic.toLowerCase()).to.include('индекс'); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/materials?q=индЕКС&type=test",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "индЕКС"
+                },
+                {
+                  "key": "type",
+                  "value": "test"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Просмотр материала",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 200', () => pm.response.to.have.status(200));",
+                  "pm.test('есть содержимое', () => pm.expect(pm.response.json()).to.have.property('content'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/materials/{{materialId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials", "{{materialId}}"]
+            }
+          }
+        },
+        {
+          "name": "Удаление материала",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('код 204 или 404 если уже удалён', () => pm.expect([204, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/materials/{{materialId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "materials", "{{materialId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

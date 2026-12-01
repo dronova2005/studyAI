@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,63 +13,69 @@ import (
 	"studyai/internal/domain"
 )
 
-func NewPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	cfg, err := pgxpool.ParseConfig(url)
+// Коды ошибок PostgreSQL, которые переводятся в ошибки предметной области.
+const (
+	codeUniqueViolation     = "23505" // unique_violation
+	codeCheckViolation      = "23514" // check_violation
+	codeForeignKeyViolation = "23503" // foreign_key_violation
+)
+
+// NewPool создаёт пул соединений PostgreSQL и проверяет подключение.
+//
+// Пул открывается сразу, а реальное подключение проверяется командой Ping:
+// сервер должен сообщить об ошибке при старте, а не при первом запросе
+// пользователя. Размер пула ограничен 10 соединениями (NFR-01).
+func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("parse db url: %w", err)
+		return nil, fmt.Errorf("repository: разбор DATABASE_URL: %w", err)
 	}
 	cfg.MaxConns = 10
-	cfg.MinConns = 2
+	cfg.MinConns = 1
 	cfg.MaxConnLifetime = time.Hour
+	cfg.MaxConnIdleTime = 30 * time.Minute
+	cfg.HealthCheckPeriod = time.Minute
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("create pool: %w", err)
+		return nil, fmt.Errorf("repository: создание пула соединений: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("ping db: %w", err)
+
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := pool.Ping(pingCtx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("repository: подключение к PostgreSQL: %w "+
+			"(проверьте, что база запущена: docker compose up -d)", err)
 	}
 	return pool, nil
 }
 
-// RunMigrations применяет 000001 всегда, 000002 — только в dev.
-func RunMigrations(dbURL string, devMode bool) error {
-	m, err := migrate.New("file://migrations", dbURL)
-	if err != nil {
-		return fmt.Errorf("init migrate: %w", err)
-	}
-	defer func() { _, _ = m.Close() }()
-
-	// применяем первую миграцию (схема)
-	if err := m.Steps(1); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return fmt.Errorf("migrate schema: %w", err)
-	}
-	// в dev — вторая миграция (seed)
-	if devMode {
-		if err := m.Steps(1); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-			return fmt.Errorf("migrate seed: %w", err)
-		}
-	}
-	return nil
-}
-
-// mapErr переводит ошибки PostgreSQL в ошибки domain.
+// mapErr переводит ошибки PostgreSQL в ошибки пакета domain, чтобы верхние
+// слои не зависели от драйвера (подраздел 2.44).
+//
+// Благодаря этому повторная регистрация адреса и повторное сохранение
+// материала дают понятную ошибку ErrDuplicate (ответ 409), а не аварийное
+// завершение обработки запроса.
 func mapErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.ErrNotFound
-	}
+
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return domain.ErrNotFound
+	case errors.As(err, &pgErr):
 		switch pgErr.Code {
-		case "23505": // unique_violation
+		case codeUniqueViolation:
 			return domain.ErrDuplicate
-		case "23514": // check_violation
+		case codeCheckViolation:
 			return domain.ErrValidation
-		case "23503": // foreign_key_violation
-			return fmt.Errorf("repository: %w", err)
+		case codeForeignKeyViolation:
+			// Ссылка на несуществующего пользователя: данные недопустимы,
+			// но сервер продолжает работу (таблица 40).
+			return fmt.Errorf("repository: нарушена ссылочная целостность: %w", domain.ErrValidation)
 		}
 	}
 	return fmt.Errorf("repository: %w", err)

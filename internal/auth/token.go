@@ -3,55 +3,82 @@ package auth
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-
-	"studyai/internal/domain"
 )
 
+// TokenIssuer – значение поля iss в токене. Проверяется при разборе, поэтому
+// токен, выпущенный другим приложением с тем же секретом, не принимается.
+const TokenIssuer = "studyai"
+
+// Claims – полезная нагрузка токена. Пароль и хэш в токен не попадают:
+// в нём только идентификатор и адрес пользователя.
+type Claims struct {
+	UserID int64  `json:"uid"`
+	Email  string `json:"email"`
+	jwt.RegisteredClaims
+}
+
+// TokenManager выпускает и проверяет токены JWT с подписью HMAC-SHA256.
 type TokenManager struct {
 	secret []byte
 	ttl    time.Duration
 }
 
+// NewTokenManager создаёт менеджер токенов. ttl – срок действия;
+// для проекта он равен 24 часам (таблица 36).
 func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
 	return &TokenManager{secret: []byte(secret), ttl: ttl}
 }
 
-func (tm *TokenManager) TTL() time.Duration { return tm.ttl }
+// TTL возвращает срок действия токена: он используется как Max-Age cookie.
+func (m *TokenManager) TTL() time.Duration { return m.ttl }
 
-type claims struct {
-	UserID int64 `json:"uid"`
-	jwt.RegisteredClaims
-}
-
-func (tm *TokenManager) Issue(userID int64) (string, error) {
+// Issue выпускает подписанный токен для пользователя.
+func (m *TokenManager) Issue(userID int64, email string) (string, error) {
 	now := time.Now()
-	c := claims{
+	claims := Claims{
 		UserID: userID,
+		Email:  email,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "studyai",
+			Subject:   strconv.FormatInt(userID, 10),
+			Issuer:    TokenIssuer,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(tm.ttl)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(m.ttl)),
 		},
 	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(tm.secret)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := token.SignedString(m.secret)
+	if err != nil {
+		return "", fmt.Errorf("auth: подпись токена: %w", err)
+	}
+	return signed, nil
 }
 
-func (tm *TokenManager) Parse(token string) (int64, error) {
-	var c claims
-	t, err := jwt.ParseWithClaims(token, &c, func(t *jwt.Token) (any, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, errors.New("unexpected signing method")
+// Parse проверяет подпись, срок действия и издателя токена.
+func (m *TokenManager) Parse(raw string) (Claims, error) {
+	var claims Claims
+	token, err := jwt.ParseWithClaims(raw, &claims, func(token *jwt.Token) (any, error) {
+		// Алгоритм фиксирован: подмена alg на none или RS256 невозможна.
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("auth: неожиданный алгоритм подписи %v", token.Header["alg"])
 		}
-		return tm.secret, nil
-	})
-	if err != nil || !t.Valid {
-		return 0, fmt.Errorf("%w: invalid token", domain.ErrInvalidCredentials)
+		return m.secret, nil
+	},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(TokenIssuer),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return Claims{}, fmt.Errorf("auth: проверка токена: %w", err)
 	}
-	if c.UserID == 0 {
-		return 0, fmt.Errorf("%w: missing uid", domain.ErrInvalidCredentials)
+	if !token.Valid {
+		return Claims{}, errors.New("auth: токен недействителен")
 	}
-	return c.UserID, nil
+	if claims.UserID <= 0 {
+		return Claims{}, errors.New("auth: в токене отсутствует идентификатор пользователя")
+	}
+	return claims, nil
 }

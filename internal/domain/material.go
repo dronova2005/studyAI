@@ -1,83 +1,18 @@
 package domain
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
-type Level string
-type MaterialType string
-
-const (
-	LevelBasic        Level = "basic"
-	LevelIntermediate Level = "intermediate"
-	LevelAdvanced     Level = "advanced"
-
-	TypeNotes MaterialType = "notes"
-	TypeTest  MaterialType = "test"
-
-	StatusSuccess = "success"
-	StatusFailed  = "failed"
-)
-
-func (l Level) Valid() bool {
-	switch l {
-	case LevelBasic, LevelIntermediate, LevelAdvanced:
-		return true
-	}
-	return false
-}
-
-func (t MaterialType) Valid() bool {
-	return t == TypeNotes || t == TypeTest
-}
-
-type GenerationParams struct {
-	Topic         string
-	Level         Level
-	Type          MaterialType
-	QuestionCount int
-}
-
-// NewGenerationParams обрезает пробелы и валидирует.
-func NewGenerationParams(topic string, level Level, typ MaterialType, count int) (GenerationParams, error) {
-	p := GenerationParams{
-		Topic:         strings.TrimSpace(topic),
-		Level:         level,
-		Type:          typ,
-		QuestionCount: count,
-	}
-	if err := p.Validate(); err != nil {
-		return GenerationParams{}, err
-	}
-	return p, nil
-}
-
-func (p GenerationParams) Validate() error {
-	n := utf8.RuneCountInString(p.Topic)
-	switch {
-	case n == 0 || n > 200:
-		return fmt.Errorf("%w: тема должна содержать от 1 до 200 символов", ErrValidation)
-	case !p.Level.Valid():
-		return fmt.Errorf("%w: недопустимый уровень", ErrValidation)
-	case !p.Type.Valid():
-		return fmt.Errorf("%w: недопустимый тип материала", ErrValidation)
-	case p.Type == TypeTest && (p.QuestionCount < 5 || p.QuestionCount > 20):
-		return fmt.Errorf("%w: число вопросов должно быть от 5 до 20", ErrValidation)
-	case p.Type == TypeNotes && p.QuestionCount != 0:
-		return fmt.Errorf("%w: для конспекта число вопросов должно быть 0", ErrValidation)
-	}
-	return nil
-}
-
+// Material – сохранённый материал пользователя (таблица 37).
+//
+// Поле UserID никогда не берётся из тела запроса: сервис подставляет значение
+// из токена, поэтому подменить владельца нельзя (NFR-05).
 type Material struct {
 	ID          int64           `json:"id"`
-	UserID      int64           `json:"user_id"`
+	UserID      int64           `json:"-"`
 	Topic       string          `json:"topic"`
 	Level       Level           `json:"level"`
 	Type        MaterialType    `json:"type"`
@@ -86,26 +21,46 @@ type Material struct {
 	CreatedAt   time.Time       `json:"created_at"`
 }
 
-// NewMaterial создаёт модель с нормализованным содержимым и SHA-256 хэшем.
-func NewMaterial(userID int64, p GenerationParams, normalized json.RawMessage) (Material, error) {
-	if len(normalized) == 0 {
-		return Material{}, fmt.Errorf("%w: пустое содержимое", ErrValidation)
+// NewMaterial создаёт материал с проверкой параметров и содержимого,
+// а также вычисляет ContentHash от канонического JSON.
+func NewMaterial(userID int64, params GenerationParams, content json.RawMessage) (Material, error) {
+	if userID <= 0 {
+		return Material{}, Invalid("user", "не указан пользователь материала")
 	}
-	h := sha256.Sum256(normalized)
+	if err := params.ValidateMeta(); err != nil {
+		return Material{}, err
+	}
+	canonical, err := DecodeContent(params.Type, content)
+	if err != nil {
+		return Material{}, err
+	}
 	return Material{
 		UserID:      userID,
-		Topic:       p.Topic,
-		Level:       p.Level,
-		Type:        p.Type,
-		Content:     normalized,
-		ContentHash: hex.EncodeToString(h[:]),
+		Topic:       strings.TrimSpace(params.Topic),
+		Level:       params.Level,
+		Type:        params.Type,
+		Content:     canonical,
+		ContentHash: ContentHash(canonical),
 	}, nil
 }
 
-type GenerationRequest struct {
-	ID        int64     `json:"id"`
-	UserID    int64     `json:"user_id"`
-	Status    string    `json:"status"`
-	Attempts  int       `json:"attempts"`
-	CreatedAt time.Time `json:"created_at"`
+// MaterialSummary – строка списка материалов. Содержимое не передаётся:
+// список показывает карточки, а полный JSON загружается при открытии (FR-11).
+type MaterialSummary struct {
+	ID        int64        `json:"id"`
+	Topic     string       `json:"topic"`
+	Type      MaterialType `json:"type"`
+	Level     Level        `json:"level"`
+	CreatedAt time.Time    `json:"created_at"`
 }
+
+// MaterialFilter – условия поиска и фильтрации списка (FR-11, FR-17).
+// Пустая строка отключает соответствующее условие.
+type MaterialFilter struct {
+	Type  MaterialType
+	Level Level
+	Query string
+}
+
+// MaxSearchQueryLength – максимальная длина строки поиска (FR-17).
+const MaxSearchQueryLength = 200
