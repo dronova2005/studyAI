@@ -1,0 +1,68 @@
+feat: фундамент бэкенда StudyAI — конфиг, domain, auth, репозитории
+
+Заложена основа серверной части по ПР 5.1 (подразделы 2.39–2.44):
+подготовлена среда, описаны модели предметной области, реализованы
+криптографические примитивы входа и слой доступа к данным.
+Слои связаны через pgxpool и доменные интерфейсы; глобальных
+переменных нет — зависимости собираются в cmd/server/main.go.
+
+Инфраструктура
+- go.mod: Go 1.24, Gin, pgx/v5, golang-jwt/v5, godotenv, migrate,
+  bcrypt (только библиотеки из таблицы 17)
+- docker-compose.yml: PostgreSQL 16 с POSTGRES_INITDB_ARGS="--locale=
+  ru_RU.UTF-8 --encoding=UTF8" — регистронезависимый ILIKE по кириллице
+  (FR-17, исправление из таблицы 45)
+- .env.example и .gitignore: секреты и артефакты сборки не попадают
+  в репозиторий (NFR-04)
+
+cmd/server/main.go
+- сборка графа зависимостей: пул → миграции → репозитории →
+  LLM-адаптер → JWT → сервисы → маршруты
+- запуск HTTP-сервера на HTTP_ADDR и корректное завершение по
+  SIGINT/SIGTERM (srv.Shutdown с таймаутом 10 с)
+- структурный журнал log/slog (JSON-формат)
+
+internal/config
+- чтение переменных окружения и .env через godotenv
+- проверка обязательных DATABASE_URL и JWT_SECRET до старта сервера,
+  понятное сообщение и exit(1) при их отсутствии
+- значения по умолчанию: LLM_TIMEOUT=60s, RATE_LIMIT_PER_HOUR=10,
+  HTTP_ADDR=:8080, COOKIE_SECURE=false, LLM_PROVIDER=fake
+
+internal/domain
+- модели User, Material, GenerationParams, Notes, Test, Question,
+  GenerationRequest; строковые типы Level и MaterialType с Valid()
+- общие ошибки ErrNotFound, ErrDuplicate, ErrValidation,
+  ErrInvalidCredentials, ErrRateLimited, ErrLLM*
+- конструкторы NewUser, NewGenerationParams, NewMaterial с валидацией:
+  тема 1..200 символов через utf8.RuneCountInString (не байт),
+  вопросов 5..20, пароль 8..72
+- NewMaterial вычисляет SHA-256 content_hash от нормализованного JSON;
+  NormalizeMaterials + strictUnmarshal (DisallowUnknownFields) отсекают
+  неизвестные поля и «хвост» после значения
+- Validate() для Notes (≥ 3 разделов) и Test (4 непустых варианта,
+  correct ∈ [0,3]) — основа проверки ответа модели (FR-08)
+
+internal/auth
+- HashPassword/CheckPassword на bcrypt
+- TokenManager: выпуск и проверка JWT (HS256, TTL 24 ч, claim uid),
+  защита от подмены алгоритма
+
+internal/repository
+- NewPool (pgxpool, ≤10 соединений — NFR-01); RunMigrations:
+  000001 всегда, 000002 (seed) — только при APP_ENV=dev
+- mapErr: pgx.ErrNoRows → ErrNotFound, 23505 → ErrDuplicate,
+  23514 → ErrValidation, 23503 логируется без аварийного завершения
+- UserRepository: Create / GetByEmail / GetByID
+- MaterialRepository: Create / List / Get / Delete — все запросы
+  параметризованы, в List экранируются % и _, каждый запрос содержит
+  user_id = $1 (NFR-05)
+- RequestRepository: Create / CountSince / OldestSince — учёт лимита
+  10/ч и расчёт «через N минут» для ErrRateLimited
+
+Следующие шаги (не входят в этот коммит): LLM-адаптер с FakeProvider,
+сервисы (auth/generation/prompt/validator/materials), REST-обработчики
+в httpapi, файлы миграций и клиентская часть. На этой стадии проект
+намеренно не собирается целиком — нет пакетов llm, service, httpapi,
+на которые ссылается cmd/server/main.go; сборка завершается после
+следующих коммитов серии.
