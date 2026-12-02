@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: studyai
       POSTGRES_PASSWORD: studyai
       POSTGRES_DB: studyai
-      POSTGRES_INITDB_ARGS: "--locale=ru_RU.UTF-8 --encoding=UTF8"
+      POSTGRES_INITDB_ARGS: "--locale=C.UTF-8"
     ports: ["5432:5432"]
     volumes:
       - studyai-pg:/var/lib/postgresql/data
