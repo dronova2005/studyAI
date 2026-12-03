@@ -19,22 +19,41 @@ import (
 
 // Значения по умолчанию для необязательных настроек.
 const (
-	DefaultHTTPAddr      = ":8080"
-	DefaultRateLimit     = 10
-	DefaultLLMTimeout    = 60 * time.Second
-	DefaultLLMModel      = "gpt-4o-mini"
-	DefaultLLMAPIURL     = "https://api.openai.com/v1/chat/completions"
-	DefaultTokenTTL      = 24 * time.Hour
-	MinJWTSecretLength   = 16
-	MinRateLimitPerHour  = 1
-	MaxRateLimitPerHour  = 10000
-	MinLLMTimeout        = time.Second
-	MaxLLMTimeout        = 5 * time.Minute
-	EnvAppEnvDev         = "dev"
-	StorePostgres        = "postgres"
-	StoreMemory          = "memory"
-	ProviderOpenAI       = "openai"
-	ProviderFake         = "fake"
+	DefaultHTTPAddr     = ":8080"
+	DefaultRateLimit    = 10
+	DefaultLLMTimeout   = 60 * time.Second
+	DefaultLLMModel     = "gpt-4o-mini"
+	DefaultLLMAPIURL    = "https://api.openai.com/v1/chat/completions"
+	DefaultTokenTTL     = 24 * time.Hour
+	MinJWTSecretLength  = 16
+	MinRateLimitPerHour = 1
+	MaxRateLimitPerHour = 10000
+	MinLLMTimeout       = time.Second
+	MaxLLMTimeout       = 5 * time.Minute
+
+	EnvAppEnvDev  = "dev"
+	StorePostgres = "postgres"
+	StoreMemory   = "memory"
+
+	// Провайдеры LLM
+	ProviderOpenAI     = "openai"
+	ProviderFake       = "fake"
+	ProviderOpenRouter = "openrouter"
+	ProviderGroq       = "groq"
+	ProviderGemini     = "gemini"
+
+	// OpenRouter — агрегатор с бесплатными моделями (суффикс :free)
+	DefaultOpenRouterAPIURL = "https://openrouter.ai/api/v1/chat/completions"
+	DefaultOpenRouterModel  = "meta-llama/llama-3.3-70b-instruct:free"
+
+	// Groq — быстрый инференс, бесплатный лимит
+	DefaultGroqAPIURL = "https://api.groq.com/openai/v1/chat/completions"
+	DefaultGroqModel  = "llama-3.3-70b-versatile"
+
+	// Google Gemini через OpenAI-совместимый эндпоинт
+	DefaultGeminiAPIURL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+	DefaultGeminiModel  = "gemini-2.0-flash"
+
 	DemoJWTSecret        = "demo-only-secret-please-change-me"
 	demoJWTSecretWarning = "демонстрационный режим: используется встроенный секрет JWT"
 )
@@ -179,6 +198,7 @@ func (c Config) Validate() error {
 	}
 	switch c.LLM.Provider {
 	case ProviderOpenAI:
+		// У OpenAI дефолты есть, но оставляем строгость как было — на ваше усмотрение.
 		if c.LLM.APIKey == "" {
 			return errors.New("config: не задан LLM_API_KEY – ключ поставщика модели обязателен " +
 				"при LLM_PROVIDER=openai; для работы без ключа используйте LLM_PROVIDER=fake")
@@ -189,10 +209,23 @@ func (c Config) Validate() error {
 		if c.LLM.Model == "" {
 			return errors.New("config: не задан LLM_MODEL")
 		}
+
+	case ProviderOpenRouter, ProviderGroq, ProviderGemini:
+		// URL и модель подставятся из дефолтов в llm.New, если пустые.
+		// Обязателен только ключ.
+		if c.LLM.APIKey == "" {
+			return fmt.Errorf("config: не задан LLM_API_KEY – ключ обязателен при LLM_PROVIDER=%s",
+				c.LLM.Provider)
+		}
+
 	case ProviderFake:
+		// без ключа и URL
+
 	default:
-		return fmt.Errorf("config: LLM_PROVIDER=%q: допустимы значения %q и %q",
-			c.LLM.Provider, ProviderOpenAI, ProviderFake)
+		return fmt.Errorf("config: LLM_PROVIDER=%q: допустимы значения %q, %q, %q, %q и %q",
+			c.LLM.Provider,
+			ProviderOpenAI, ProviderFake,
+			ProviderOpenRouter, ProviderGroq, ProviderGemini)
 	}
 	return nil
 }

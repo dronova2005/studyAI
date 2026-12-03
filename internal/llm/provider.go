@@ -69,6 +69,41 @@ func New(opts Options) (Provider, error) {
 			return nil, fmt.Errorf("llm: неизвестный режим заглушки LLM_FAKE_MODE=%q", mode)
 		}
 		return NewFake(FakeMode(mode)), nil
+	case "openrouter":
+		if opts.APIKey == "" {
+			return nil, errors.New("llm: не задан ключ API OpenRouter")
+		}
+		if opts.APIURL == "" {
+			opts.APIURL = "https://openrouter.ai/api/v1/chat/completions"
+		}
+		if opts.Model == "" {
+			opts.Model = "openrouter/free" // или "mistralai/devstral-2512:free" и т.п.
+		}
+		return NewOpenAI(opts), nil
+
+	case "groq":
+		if opts.APIKey == "" {
+			return nil, errors.New("llm: не задан ключ API Groq")
+		}
+		if opts.APIURL == "" {
+			opts.APIURL = "https://api.groq.com/openai/v1/chat/completions"
+		}
+		if opts.Model == "" {
+			opts.Model = "llama-3.1-8b-instant"
+		}
+		return NewOpenAI(opts), nil
+
+	case "gemini":
+		if opts.APIKey == "" {
+			return nil, errors.New("llm: не задан ключ API Gemini")
+		}
+		if opts.APIURL == "" {
+			opts.APIURL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+		}
+		if opts.Model == "" {
+			opts.Model = "gemini-2.0-flash"
+		}
+		return NewOpenAI(opts), nil
 	default:
 		return nil, fmt.Errorf("llm: неизвестный поставщик %q", opts.Provider)
 	}
